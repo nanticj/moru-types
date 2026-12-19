@@ -1,0 +1,12 @@
+# cargo-mutants configuration (`just mutants`). The only place surviving
+# mutants are excused; every exclusion states why it cannot be caught.
+exclude_re = [
+    # Equivalent: the overflow arm is reached only when the multiplication
+    # overflows, which a zero mantissa never does, so `> 0` and `>= 0`
+    # agree on every input that reaches it.
+    'decimal\.rs:.*replace > with >= in cmp_shifted',
+    # Equivalent: a zero numerator leaves no remainder and returns before
+    # the sign is read, and a zero denominator returns `None` at the
+    # division, so `< 0` and `<= 0` agree on every input that reaches it.
+    'rounding\.rs:.*replace < with <= in div_round',
+]

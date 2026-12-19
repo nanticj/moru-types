@@ -1,0 +1,6 @@
+# External crates allowed in a shipped build of moru-types (any feature set).
+# One crate name per line. Adding a line is a maintainer decision and needs a
+# reason in docs/design/architecture.md; a crate that comes in only through
+# an approved one names that parent instead (`untrusted  # via ring`). A
+# crate of another moru member allowed in the default build is marked
+# `default` (`moru-net  default`; .moru/rules/rust.md#dependencies).

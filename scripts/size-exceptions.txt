@@ -1,0 +1,2 @@
+# Tracked *.rs files allowed above the 500-line limit (generated data only).
+# One path per line, then '# reason'. Additions need review.

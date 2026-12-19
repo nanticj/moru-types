@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# moru pre-push hook (enabled by `git config core.hooksPath`, see `just setup`):
+#  1. only `main`, `develop` and annotated `v<x.y.z>` tags on a commit may be
+#     pushed; a remote ref is deleted only when MORU_PUSH_DELETE names it,
+#     and rewritten (a force push, a moved tag) only when MORU_PUSH_FORCE
+#     does (the maintainer requested that push, .moru/rules/versioning.md);
+#  2. every commit being pushed passes check-private.sh, and so does the
+#     message and tagger of every annotated tag and of any tag it points at;
+#  3. every commit and annotated tag being pushed has a message
+#     check-commit-msg.sh accepts;
+#  4. in Rust, Cargo.lock resolves no crate from a local path outside the
+#     repository (check-lock.py --push: no `just dev-link` override and
+#     no local moru checkout), and no manifest of what each pushed branch
+#     or tag points at names one (check-paths.py);
+#  5. the repository's own `just pre-push-local` passes, if it has one;
+#     without `just` on PATH, a recipe its justfile shows refuses the push.
+# Listing the remote's refs opens a second connection, which can ask for an
+# ssh passphrase twice; its bounds are git-net.sh's. A remote object this
+# repository lacks is named in one message for every kind of ref. Without
+# `just` (a machine prerequisite) the justfile is read as text: a
+# pre-push-local recipe from an imported file or module, or whose parameter
+# default holds a `:`, is not seen, and the hook warns that the recipe, if
+# any, was not run.
+set -euo pipefail
+# The checks must read the objects the push sends, not a refs/replace/
+# substitute.
+export GIT_NO_REPLACE_OBJECTS=1
+scripts="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# What the push target holds, asked from it: tracking refs describe the
+# fetch URL at the last fetch, which can differ from where this push goes
+# (a changed URL, a pushurl), so commits behind them could go unscanned.
+# git's own error is not shown: it prints the URL, which can hold a
+# credential (`https://<token>@host/…`).
+# A push to a URL, not a named remote, passes a URL as $1 too (the typed
+# one, which url.<base>.pushInsteadOf may have rewritten into $2), so $1 is
+# named only when it is a configured remote. Over HTTPS, TLS and the stall
+# bound are git-net.sh's git_net_bounds; over ssh the bound is ssh's
+# own (ConnectTimeout, ServerAliveInterval in the user's ssh config), as for
+# the push itself. Not git-net.sh's git_net: that one also refuses plain
+# http and git://, and the listing must reach whatever the push reaches.
+# shellcheck source=../git-net.sh
+source "$scripts/git-net.sh"
+if ! target_refs="$(git "${git_net_bounds[@]}" ls-remote -- "$2" 2>/dev/null)"; then
+  target="the push URL"
+  git remote get-url -- "$1" >/dev/null 2>&1 && target="the push URL of remote '$1' (git remote get-url --push '$1')"
+  echo "pre-push: cannot list the refs of $target, so the commits it lacks are unknown (or the listing stalled); run 'git ls-remote' on it to see why" >&2
+  exit 1
+fi
+known=()
+# A partial clone would fetch each commit it lacks to answer cat-file.
+export GIT_NO_LAZY_FETCH=1
+while read -r sha _; do
+  [[ -n "$sha" ]] && git cat-file -e "$sha^{commit}" 2>/dev/null && known+=("$sha")
+done <<<"$target_refs"
+# The all-zero object id (any hash length) marks a deletion or a new ref.
+zero='^0+$'
+release_tag="$("$scripts/moru_conf.py" release-tag)"
+status=0
+while read -r _ local_sha remote_ref remote_sha; do
+  if [[ "$local_sha" =~ $zero ]]; then
+    [[ "${MORU_PUSH_DELETE:-}" == "$remote_ref" ]] && continue
+    echo "pre-push: refusing to delete '$remote_ref' (set MORU_PUSH_DELETE=$remote_ref on the push command, only for a deletion the maintainer requested)" >&2
+    status=1
+    continue
+  fi
+  if [[ ! "$remote_ref" =~ ^refs/(heads/(main|develop)|tags/$release_tag)$ ]]; then
+    echo "pre-push: refusing to push '$remote_ref' (only main, develop and v<x.y.z> tags are pushed)" >&2
+    status=1
+    continue
+  fi
+  # Only commits are scanned: a ref to a tree or blob would pass unread.
+  if ! git rev-parse -q --verify "$local_sha^{commit}" >/dev/null 2>&1; then
+    echo "pre-push: refusing to push '$remote_ref': it does not point at a commit" >&2
+    status=1
+    continue
+  fi
+  if [[ "$remote_ref" == refs/tags/* && "$(git cat-file -t "$local_sha")" != tag ]]; then
+    echo "pre-push: refusing to push '$remote_ref': release tags are annotated (git tag -a)" >&2
+    status=1
+    continue
+  fi
+  # Commits the target does not have yet.
+  "$scripts/check-private.sh" --commits "$local_sha" --not "${known[@]}" || status=1
+  "$scripts/check-commit-msg.sh" --commits "$local_sha" --not "${known[@]}" || status=1
+  # Rewriting what the remote has: a tag it already holds, or a branch tip
+  # that is not an ancestor of the new one (or is unknown here, which a
+  # fast-forward cannot be).
+  if [[ ! "$remote_sha" =~ $zero ]] && { [[ "$remote_ref" == refs/tags/* ]] \
+    || ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; }; then
+    if [[ "${MORU_PUSH_FORCE:-}" != "$remote_ref" ]]; then
+      if ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        echo "pre-push: the remote's '$remote_ref' points at an object this repository lacks; fetch it first" >&2
+      else
+        echo "pre-push: refusing to rewrite '$remote_ref' (set MORU_PUSH_FORCE=$remote_ref on the push command, only for a force push the maintainer requested)" >&2
+      fi
+      status=1
+      continue
+    fi
+  fi
+  if [[ "$(git cat-file -t "$local_sha")" == tag ]]; then
+    "$scripts/check-private.sh" --tag "$local_sha" || status=1
+    "$scripts/check-commit-msg.sh" --tag "$local_sha" || status=1
+  fi
+  # In Rust, what the ref points at builds against no local path outside
+  # the repository, whatever the working tree holds (a release deployed
+  # against local checkouts, pushed later with a newer one).
+  if [[ -f "$scripts/check-paths.py" ]]; then
+    "$scripts/check-paths.py" "$remote_ref" "$local_sha^{commit}" || status=1
+  fi
+done
+top="$(git rev-parse --show-toplevel)"
+if [[ -f "$top/Cargo.toml" && -f "$scripts/check-lock.py" ]]; then
+  "$scripts/check-lock.py" --push >/dev/null || status=1
+fi
+# The repository's own pre-push checks (.moru/rules/README.md#using-moru-elsewhere),
+# if its own justfile (not one in a parent directory; named justfile,
+# Justfile or .justfile) has a `pre-push-local` recipe (--show also finds a
+# [private] one). They check the working tree.
+justfile=""
+for name in justfile Justfile .justfile; do
+  [[ -f "$top/$name" ]] && justfile="$top/$name" && break
+done
+if [[ -n "$justfile" ]]; then
+  run_just=(just --justfile "$justfile" --working-directory "$top")
+  if ! command -v just >/dev/null; then
+    # Without just, a recipe header in the justfile's own text (not one
+    # it imports) shows that checks would be skipped.
+    if grep -qE '^@?pre-push-local([[:space:]]+[^:]*)?:([^=]|$)' "$justfile"; then
+      echo "pre-push: the repository's justfile has a pre-push-local recipe, but just is not on PATH; install just (.moru/rules/dependencies.md#development-tools) to run it" >&2
+      status=1
+    else
+      echo "pre-push: warning: just is not installed; the repository's pre-push-local recipe, if any, was not run" >&2
+    fi
+  elif ! "${run_just[@]}" --summary >/dev/null 2>&1; then
+    echo "pre-push: the repository's justfile does not parse ('just --summary'); its pre-push-local recipe could not be run" >&2
+    status=1
+  elif "${run_just[@]}" --show pre-push-local >/dev/null 2>&1; then
+    "${run_just[@]}" pre-push-local || {
+      echo "pre-push: the repository's 'just pre-push-local' failed" >&2
+      status=1
+    }
+  fi
+fi
+exit "$status"

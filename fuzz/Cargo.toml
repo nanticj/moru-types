@@ -1,0 +1,25 @@
+# Fuzz targets (cargo-fuzz, on stable: .moru/rules/rust.md#testing). Not a
+# workspace member and never published: `libfuzzer-sys` reaches no shipped
+# build.
+[package]
+name = "moru-types-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Own workspace, so the root workspace's explicit member list stays as is.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+moru-types = { path = "../crates/moru-types" }
+
+[[bin]]
+name = "decimal_parse"
+path = "fuzz_targets/decimal_parse.rs"
+test = false
+doc = false
+bench = false

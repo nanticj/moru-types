@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${CLAUDE_PROJECT_DIR}\" && \"${CLAUDE_PROJECT_DIR}\"/.moru/scripts/claude-hook.py session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${CLAUDE_PROJECT_DIR}\" && \"${CLAUDE_PROJECT_DIR}\"/.moru/scripts/claude-hook.py pre-edit",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"${CLAUDE_PROJECT_DIR}\" && \"${CLAUDE_PROJECT_DIR}\"/.moru/scripts/claude-hook.py post-edit",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# moru pre-commit hook (enabled by `git config core.hooksPath`, see `just setup`):
+# staged paths and added lines pass check-private.sh.
+set -euo pipefail
+exec "$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/check-private.sh" --staged
