@@ -1,0 +1,4 @@
+# The fuzz harness is not a value type and never ships: libfuzzer-sys's
+# `fuzz_target!` opens files, which the root clippy.toml refuses for the
+# library (docs/design/architecture.md#the-boundary). This file stops clippy
+# from reading the root one here; it sets nothing.

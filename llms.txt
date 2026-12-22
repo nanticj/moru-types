@@ -1,0 +1,33 @@
+# moru-types
+
+> Rust library for exact values: decimal numbers, rounding, timestamps and
+> civil dates, with no I/O.
+
+Status: pre-alpha — the README's *Scope* lists what is available. Part of
+the moru family; follows the moru common rules
+(generated copy in `.moru/`).
+
+## Start here
+
+- [README](README.md): scope, principles, license
+- [Crate root and API map](crates/moru-types/src/lib.rs)
+- [Architecture](docs/design/architecture.md): decisions and their reasons
+- [Repository rules](docs/rules.md): rules specific to this repository
+- [Terminology](docs/design/terminology.md): Korean ↔ English domain terms
+- [Backlog](docs/plans/backlog.md): planned work with acceptance criteria
+
+<!-- >>> moru:llms-rules — generated from the moru repository; do not edit here. -->
+## Rules
+
+- [moru common rules](.moru/rules/README.md): index, maintainer decisions, source of truth
+- [Style](.moru/rules/style.md): naming, document set, document shapes, formats
+- [Documentation](.moru/rules/documentation.md): the reader (a Claude Code session), evidence, API docs
+<!-- <<< moru:llms-rules -->
+
+<!-- >>> moru:llms-optional — generated from the moru repository; do not edit here. -->
+## Optional
+
+- [Changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+- [License: Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT)
+<!-- <<< moru:llms-optional -->
